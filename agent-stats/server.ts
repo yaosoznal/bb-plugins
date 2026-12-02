@@ -834,7 +834,7 @@ export default async function plugin(bb: BbPluginApi) {
       type: "string",
       label: "SSH-хост с Codex",
       description: "Хост, чьи ~/.codex логи прибавлять к режиму «Все сессии» (пусто — выключено).",
-      default: "maxique-ops",
+      default: "",
     },
     cloudSessions: {
       type: "boolean",
