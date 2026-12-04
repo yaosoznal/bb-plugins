@@ -56,7 +56,10 @@ const querySchema = z.object({
 });
 
 export const rpcContract = defineRpcContract({
-  stats_get: { input: querySchema, output: statsSchema },
+  // A cold «Все сессии» scan takes 1–2.5 min; a phone over LTE drops an HTTP
+  // request that long («Load failed»). So the call answers within RPC_WAIT_MS:
+  // the stats, or `pending` while the scan goes on, and the page asks again.
+  stats_get: { input: querySchema, output: z.union([statsSchema, z.object({ pending: z.literal(true) })]) },
 });
 
 const PROVIDERS: ProviderId[] = ["claude", "codex", "other"];
@@ -860,10 +863,16 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   bb.rpc.register(rpcContract, {
-    stats_get: async ({ source, period, refresh }) => ({
-      ...(await getStats(source, period, refresh)),
-      handle: (await settings.get()).handle.trim(),
-    }),
+    stats_get: async ({ source, period, refresh }) => {
+      const RPC_WAIT_MS = 15_000;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stats = await Promise.race([
+        getStats(source, period, refresh),
+        new Promise<null>((r) => { timer = setTimeout(() => r(null), RPC_WAIT_MS); }),
+      ]).finally(() => clearTimeout(timer));
+      if (!stats) return { pending: true as const };
+      return { ...stats, handle: (await settings.get()).handle.trim() };
+    },
   });
 
   const usage = [

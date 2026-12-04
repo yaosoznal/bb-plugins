@@ -183,7 +183,12 @@ function StatsPage() {
     const id = ++request.current;
     setLoading(true);
     setError(null);
-    rpc.call("stats_get", { source, period, refresh }).then(
+    // `pending`: the scan still runs on the Mac; ask again without refresh to join it.
+    const ask = (refresh: boolean): Promise<Stats> => rpc.call("stats_get", { source, period, refresh }).then((r) =>
+      "pending" in r
+        ? new Promise<void>((ok) => setTimeout(ok, 3000)).then(() => (id === request.current ? ask(false) : new Promise<Stats>(() => {})))
+        : r);
+    ask(refresh).then(
       (s) => { if (id === request.current) { setStats(s); setLoading(false); } },
       (e: unknown) => {
         if (id !== request.current) return;
